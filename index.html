@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Resonara: The Sound Canvas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap');
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden; /* Prevent scrolling, app is full screen */
+            user-select: none;
+            transition: background-color 0.5s ease, color 0.5s ease;
+        }
+
+        /* Theme Definitions */
+        :root {
+            --bg-paper: #f4f1ea;
+            --text-paper: #2d2a26;
+            --panel-paper: rgba(255, 255, 255, 0.7);
+            --border-paper: rgba(0, 0, 0, 0.1);
+            
+            --bg-neon: #0a0a10;
+            --text-neon: #e2e8f0;
+            --panel-neon: rgba(15, 15, 25, 0.8);
+            --border-neon: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Paper Theme Overlay (Noise) */
+        .paper-texture {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            opacity: 0;
+            z-index: -1;
+            transition: opacity 0.5s ease;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.08'/%3E%3C/svg%3E");
+        }
+
+        /* Light Mode Applied */
+        html:not(.dark) body {
+            background-color: var(--bg-paper);
+            color: var(--text-paper);
+        }
+        html:not(.dark) .paper-texture { opacity: 1; }
+        html:not(.dark) .glass-panel {
+            background-color: var(--panel-paper);
+            border-color: var(--border-paper);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.05);
+        }
+
+        /* Dark Mode Applied */
+        html.dark body {
+            background-color: var(--bg-neon);
+            color: var(--text-neon);
+        }
+        html.dark .glass-panel {
+            background-color: var(--panel-neon);
+            border-color: var(--border-neon);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+            backdrop-filter: blur(12px);
+        }
+
+        canvas {
+            display: block;
+            touch-action: none; /* Prevent browser touch actions like pinch-zoom */
+        }
+
+        .glass-panel {
+            border-width: 1px;
+            border-style: solid;
+            border-radius: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.5); border-radius: 3px; }
+
+        /* Animations */
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+        }
+        .anim-pulse { animation: pulse 2s infinite; }
+
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .toast { animation: slideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col antialiased">
+    
+    <!-- Loader -->
+    <div id="loader" class="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0a0a10] text-[#e2e8f0] transition-opacity duration-700">
+        <svg class="animate-spin w-12 h-12 mb-4 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+        <h2 class="text-xl font-semibold tracking-widest uppercase">Resonara</h2>
+        <p class="text-sm opacity-60 mt-2">Loading Canvas...</p>
+    </div>
+
+    <div class="paper-texture"></div>
+
+    <!-- Header / Navbar -->
+    <header class="absolute top-0 left-0 w-full z-10 p-4 flex justify-between items-start pointer-events-none">
+        <div class="glass-panel p-4 pointer-events-auto">
+            <h1 class="text-2xl font-semibold tracking-wide flex items-center gap-2">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5v14M22 8v8M7 5v14M2 8v8"/></svg>
+                Resonara
+            </h1>
+            <p class="text-xs opacity-70 mt-1">The Sound Canvas</p>
+        </div>
+
+        <div class="flex flex-col gap-2 pointer-events-auto items-end">
+            <div class="glass-panel p-2 flex gap-2">
+                <button id="helpBtn" class="p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors" title="Help Guide">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                </button>
+                <button id="themeToggle" class="p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors" title="Toggle Theme">
+                    <svg class="dark:hidden" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                    <svg class="hidden dark:block" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                </button>
+                <button id="saveBtn" class="p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors" title="Save Artwork">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                </button>
+                <button id="clearBtn" class="p-2 rounded-lg hover:bg-red-500/20 text-red-500 transition-colors" title="Clear Canvas">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                </button>
+            </div>
+            
+            <div id="startOverlay" class="glass-panel p-4 flex flex-col items-center max-w-xs cursor-pointer hover:scale-105 transition-transform">
+                <span class="text-sm font-semibold mb-2">Click anywhere to begin</span>
+                <span class="text-xs opacity-70 text-center">Drag to draw & synthesize sound.<br>X-Axis = Pitch, Y-Axis = Filter</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Sidebar / Tool Panel -->
+    <aside class="absolute left-4 top-1/2 -translate-y-1/2 z-10 pointer-events-none flex flex-col gap-4">
+        
+        <!-- Instruments -->
+        <div class="glass-panel p-3 pointer-events-auto flex flex-col gap-3">
+            <div class="text-[10px] uppercase tracking-widest opacity-60 font-semibold px-1">Instruments</div>
+            <div id="instruments" class="flex flex-col gap-2">
+                <!-- Populated by JS -->
+            </div>
+        </div>
+
+        <!-- Palettes -->
+        <div class="glass-panel p-3 pointer-events-auto flex flex-col gap-3 w-40">
+            <div class="flex justify-between items-center px-1">
+                <div class="text-[10px] uppercase tracking-widest opacity-60 font-semibold">Palettes</div>
+            </div>
+            <div id="palettes" class="flex flex-col gap-2 max-h-48 overflow-y-auto pr-1">
+                <!-- Populated by JS -->
+            </div>
+            
+            <!-- Progression bar -->
+            <div class="mt-2">
+                <div class="flex justify-between text-[10px] opacity-60 mb-1">
+                    <span>Inspiration</span>
+                    <span id="levelText">Lvl 1</span>
+                </div>
+                <div class="w-full h-1.5 bg-black/10 dark:bg-white/10 rounded-full overflow-hidden">
+                    <div id="xpBar" class="h-full bg-blue-500 w-0 transition-all duration-300"></div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Toasts Container -->
+    <div id="toastContainer" class="absolute bottom-6 right-6 z-50 flex flex-col gap-3 items-end pointer-events-none"></div>
+
+    <!-- Help Modal -->
+    <div id="helpModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/50 backdrop-blur-sm transition-opacity opacity-0 pointer-events-auto">
+        <div class="glass-panel p-6 max-w-md w-full mx-4 transform scale-95 transition-transform duration-300 flex flex-col gap-4 text-left">
+            <div class="flex justify-between items-center border-b border-black/10 dark:border-white/10 pb-2">
+                <h2 class="text-xl font-semibold text-[var(--text-paper)] dark:text-[var(--text-neon)]">How to Play</h2>
+                <button id="closeHelpBtn" class="p-1 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors text-[var(--text-paper)] dark:text-[var(--text-neon)]">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="text-sm opacity-80 space-y-3 text-[var(--text-paper)] dark:text-[var(--text-neon)]">
+                <p><strong>Draw & Play:</strong> Click and drag anywhere on the canvas to paint visuals and generate synthesized sound.</p>
+                <p><strong>X-Axis (Horizontal):</strong> Controls the pitch of the note. Move right for higher notes.</p>
+                <p><strong>Y-Axis (Vertical):</strong> Controls the audio filter (timbre). Move up for brighter sounds.</p>
+                <p><strong>Instruments:</strong> Select different wave shapes on the left to change both the visual particle style and the sound texture.</p>
+                <p><strong>Palettes:</strong> Keep drawing to gain Inspiration (XP) and unlock new color combinations.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- The Canvas -->
+    <canvas id="artCanvas" class="w-full h-full cursor-crosshair relative z-0"></canvas>
+
+    <script>
+        /**
+         * Resonara: The Sound Canvas Core Logic
+         */
+
+        // --- Data & Configuration ---
+        const INSTRUMENTS = [
+            { id: 'sine', name: 'Sine Wave', icon: '<circle cx="12" cy="12" r="10"></circle>' },
+            { id: 'triangle', name: 'Triangle', icon: '<path d="M12 2L22 20H2L12 2Z"></path>' },
+            { id: 'sawtooth', name: 'Sawtooth', icon: '<path d="M2 22L12 2L22 22"></path>' },
+            { id: 'square', name: 'Square', icon: '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>' }
+        ];
+
+        const PALETTES = [
+            { id: 1, name: "Genesis", reqXp: 0, colors: ["#2d3436", "#0984e3", "#d63031", "#fdcb6e"], darkColors: ["#00f2fe", "#4facfe", "#f093fb", "#f5576c"] },
+            { id: 2, name: "Aura", reqXp: 500, colors: ["#55efc4", "#81ecec", "#74b9ff", "#a29bfe"], darkColors: ["#00ff87", "#60efff", "#0061ff", "#fe104d"] },
+            { id: 3, name: "Ember", reqXp: 1500, colors: ["#fab1a0", "#ff7675", "#fd79a8", "#e17055"], darkColors: ["#ff0844", "#ffb199", "#f6d365", "#fda085"] },
+            { id: 4, name: "Void", reqXp: 3000, colors: ["#636e72", "#b2bec3", "#dfe6e9", "#2d3436"], darkColors: ["#c79081", "#dfa579", "#16a085", "#f39c12"] },
+            { id: 5, name: "Prism", reqXp: 5000, colors: ["#ff9ff3", "#feca57", "#ff6b6b", "#48dbfb", "#1dd1a1"], darkColors: ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#ff00ff"] }
+        ];
+
+        // --- State Management ---
+        const State = {
+            isStarted: false,
+            isDrawing: false,
+            theme: 'dark', // 'dark' or 'light'
+            currentInstrument: 'sine',
+            currentPaletteId: 1,
+            xp: 0,
+            unlockedPalettes: [1],
+            mouseX: 0,
+            mouseY: 0,
+            width: window.innerWidth,
+            height: window.innerHeight,
+        };
+
+        // --- Audio System ---
+        class AudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.masterGain = null;
+                this.filter = null;
+                this.activeVoices = new Map();
+                this.analyzer = null;
+            }
+
+            init() {
+                if (this.ctx) return;
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioContext();
+                
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = 0.5;
+
+                this.filter = this.ctx.createBiquadFilter();
+                this.filter.type = 'lowpass';
+                this.filter.frequency.value = 20000;
+
+                this.analyzer = this.ctx.createAnalyser();
+                this.analyzer.fftSize = 64;
+
+                this.masterGain.connect(this.filter);
+                this.filter.connect(this.analyzer);
+                this.analyzer.connect(this.ctx.destination);
+            }
+
+            startNote(id, x, y) {
+                if (!this.ctx) return;
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = State.currentInstrument;
+                
+                // Map X to Pitch (Pentatonic scale for musicality)
+                const freq = this.calculateFrequency(x);
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+
+                // Map Y to Filter / Timbre
+                this.updateTimbre(y);
+
+                // Attack envelope
+                gain.gain.setValueAtTime(0, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.3, this.ctx.currentTime + 0.1);
+
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+                
+                osc.start();
+                this.activeVoices.set(id, { osc, gain });
+            }
+
+            updateNote(id, x, y) {
+                if (!this.ctx) return;
+                const voice = this.activeVoices.get(id);
+                if (voice) {
+                    const freq = this.calculateFrequency(x);
+                    // Glide to new frequency
+                    voice.osc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.1);
+                    this.updateTimbre(y);
+                }
+            }
+
+            stopNote(id) {
+                if (!this.ctx) return;
+                const voice = this.activeVoices.get(id);
+                if (voice) {
+                    // Release envelope
+                    voice.gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
+                    setTimeout(() => {
+                        try {
+                            voice.osc.stop();
+                            voice.osc.disconnect();
+                            voice.gain.disconnect();
+                        } catch(e) {}
+                    }, 200);
+                    this.activeVoices.delete(id);
+                }
+            }
+
+            calculateFrequency(x) {
+                // Map screen X to a pentatonic scale between C3 (130.8Hz) and C6 (1046.5Hz)
+                const baseFreq = 130.81;
+                const scale = [0, 2, 4, 7, 9]; // Major pentatonic intervals
+                const octaves = 3;
+                
+                const normalizedX = Math.max(0, Math.min(1, x / State.width));
+                const totalNotes = scale.length * octaves;
+                const noteIndex = Math.floor(normalizedX * totalNotes);
+                
+                const octave = Math.floor(noteIndex / scale.length);
+                const interval = scale[noteIndex % scale.length];
+                
+                const semitones = (octave * 12) + interval;
+                return baseFreq * Math.pow(2, semitones / 12);
+            }
+
+            updateTimbre(y) {
+                if(!this.filter) return;
+                // Map Y to filter frequency
+                const normalizedY = Math.max(0, Math.min(1, y / State.height));
+                // Inverse relation: higher up (lower Y) = higher filter cutoff
+                const cutoff = 200 + (1 - normalizedY) * 8000;
+                this.filter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.1);
+            }
+
+            getAudioData() {
+                if (!this.analyzer) return 0;
+                const dataArray = new Uint8Array(this.analyzer.frequencyBinCount);
+                this.analyzer.getByteFrequencyData(dataArray);
+                let sum = 0;
+                for(let i=0; i<dataArray.length; i++) sum += dataArray[i];
+                return sum / dataArray.length; // 0 to 255
+            }
+        }
+
+        // --- Visual System ---
+        class VisualEngine {
+            constructor(canvasId) {
+                this.canvas = document.getElementById(canvasId);
+                this.ctx = this.canvas.getContext('2d', { alpha: false }); // Optimize
+                this.particles = [];
+                this.paths = [];
+                this.currentPath = null;
+                
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+            }
+
+            resize() {
+                State.width = window.innerWidth;
+                State.height = window.innerHeight;
+                this.canvas.width = State.width;
+                this.canvas.height = State.height;
+                this.clear(true); // Hard clear on resize
+            }
+
+            clear(force = false) {
+                if (State.theme === 'dark') {
+                    this.ctx.fillStyle = '#0a0a10';
+                    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                } else {
+                    this.ctx.fillStyle = '#f4f1ea';
+                    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                }
+                if (force) {
+                    this.particles = [];
+                    this.paths = [];
+                }
+            }
+
+            getPalette() {
+                const p = PALETTES.find(p => p.id === State.currentPaletteId);
+                return State.theme === 'dark' ? p.darkColors : p.colors;
+            }
+
+            addPoint(x, y, isNewPath = false) {
+                const colors = this.getPalette();
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                
+                if (isNewPath || !this.currentPath) {
+                    this.currentPath = { points: [], color, instrument: State.currentInstrument };
+                    this.paths.push(this.currentPath);
+                    // Keep max paths to prevent extreme lag
+                    if(this.paths.length > 50) this.paths.shift();
+                }
+                
+                this.currentPath.points.push({ x, y, time: Date.now() });
+
+                // Spawn particles based on instrument
+                const particleCount = State.currentInstrument === 'sawtooth' ? 5 : 2;
+                for(let i=0; i<particleCount; i++) {
+                    this.particles.push({
+                        x, y,
+                        vx: (Math.random() - 0.5) * 4,
+                        vy: (Math.random() - 0.5) * 4,
+                        life: 1.0,
+                        decay: Math.random() * 0.03 + 0.01,
+                        color,
+                        size: Math.random() * 4 + 1,
+                        type: State.currentInstrument
+                    });
+                }
+            }
+
+            render(audioIntensity) {
+                // Fading trail effect
+                this.ctx.globalCompositeOperation = 'source-over';
+                this.ctx.fillStyle = State.theme === 'dark' ? 'rgba(10, 10, 16, 0.1)' : 'rgba(244, 241, 234, 0.1)';
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // Setup drawing style based on theme
+                if (State.theme === 'dark') {
+                    this.ctx.globalCompositeOperation = 'lighter';
+                } else {
+                    this.ctx.globalCompositeOperation = 'multiply';
+                }
+
+                const now = Date.now();
+
+                // Draw Paths (Ribbons)
+                this.paths.forEach((path, pathIdx) => {
+                    if(path.points.length < 2) return;
+                    
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(path.points[0].x, path.points[0].y);
+                    
+                    for (let i = 1; i < path.points.length; i++) {
+                        // Smooth curves
+                        const xc = (path.points[i].x + path.points[i - 1].x) / 2;
+                        const yc = (path.points[i].y + path.points[i - 1].y) / 2;
+                        this.ctx.quadraticCurveTo(path.points[i - 1].x, path.points[i - 1].y, xc, yc);
+                    }
+                    // For the last point
+                    this.ctx.lineTo(path.points[path.points.length-1].x, path.points[path.points.length-1].y);
+
+                    // Dynamic line width based on audio intensity and instrument
+                    let baseWidth = path.instrument === 'sine' ? 10 : (path.instrument === 'square' ? 15 : 5);
+                    this.ctx.lineWidth = baseWidth + (audioIntensity * 0.1);
+                    this.ctx.lineCap = 'round';
+                    this.ctx.lineJoin = 'round';
+                    
+                    // Theming
+                    if (State.theme === 'dark') {
+                        this.ctx.strokeStyle = path.color;
+                        this.ctx.shadowBlur = 15;
+                        this.ctx.shadowColor = path.color;
+                        this.ctx.globalAlpha = 0.6;
+                    } else {
+                        // Paper look - watercolor effect
+                        this.ctx.strokeStyle = path.color;
+                        this.ctx.shadowBlur = 0;
+                        this.ctx.globalAlpha = 0.4;
+                    }
+                    this.ctx.stroke();
+                });
+
+                // Reset shadow for particles
+                this.ctx.shadowBlur = 0;
+                this.ctx.globalAlpha = 1.0;
+
+                // Update & Draw Particles
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    let p = this.particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= p.decay;
+
+                    if (p.life <= 0) {
+                        this.particles.splice(i, 1);
+                        continue;
+                    }
+
+                    this.ctx.fillStyle = p.color;
+                    this.ctx.globalAlpha = p.life;
+
+                    this.ctx.beginPath();
+                    if (p.type === 'square') {
+                        this.ctx.rect(p.x - p.size, p.y - p.size, p.size*2, p.size*2);
+                    } else if (p.type === 'triangle') {
+                        this.ctx.moveTo(p.x, p.y - p.size);
+                        this.ctx.lineTo(p.x - p.size, p.y + p.size);
+                        this.ctx.lineTo(p.x + p.size, p.y + p.size);
+                    } else {
+                        // Default to circle
+                        this.ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    }
+                    this.ctx.fill();
+                }
+                
+                this.ctx.globalAlpha = 1.0;
+                this.ctx.globalCompositeOperation = 'source-over';
+            }
+
+            saveArtwork() {
+                const link = document.createElement('a');
+                link.download = `Resonara-Artwork-${Date.now()}.png`;
+                link.href = this.canvas.toDataURL('image/png');
+                link.click();
+                showToast("Artwork Saved!", "Success");
+            }
+        }
+
+        // --- Core Application Logic ---
+        const audio = new AudioEngine();
+        const visual = new VisualEngine('artCanvas');
+        let requestID;
+
+        // UI Initialization
+        function initUI() {
+            // Instruments
+            const instContainer = document.getElementById('instruments');
+            INSTRUMENTS.forEach(inst => {
+                const btn = document.createElement('button');
+                btn.className = `p-2 rounded-lg border flex justify-center items-center transition-all ${State.currentInstrument === inst.id ? 'border-blue-500 bg-blue-500/20 text-blue-500' : 'border-transparent hover:bg-black/5 dark:hover:bg-white/5 opacity-60 hover:opacity-100'}`;
+                btn.title = inst.name;
+                btn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inst.icon}</svg>`;
+                btn.onclick = () => setInstrument(inst.id, btn);
+                instContainer.appendChild(btn);
+            });
+
+            // Theme Toggle
+            document.getElementById('themeToggle').onclick = () => {
+                const html = document.documentElement;
+                if (html.classList.contains('dark')) {
+                    html.classList.remove('dark');
+                    State.theme = 'light';
+                } else {
+                    html.classList.add('dark');
+                    State.theme = 'dark';
+                }
+                visual.clear(true);
+                renderPalettes(); // Re-render to show appropriate colors
+            };
+
+            // Actions
+            document.getElementById('saveBtn').onclick = () => visual.saveArtwork();
+            document.getElementById('clearBtn').onclick = () => visual.clear(true);
+
+            // Help Guide Toggle
+            const helpModal = document.getElementById('helpModal');
+            const toggleHelp = (show) => {
+                if (show) {
+                    helpModal.classList.remove('hidden');
+                    // Small delay to allow display block to apply before animating opacity/transform
+                    setTimeout(() => {
+                        helpModal.classList.remove('opacity-0');
+                        helpModal.querySelector('.glass-panel').classList.remove('scale-95');
+                    }, 10);
+                } else {
+                    helpModal.classList.add('opacity-0');
+                    helpModal.querySelector('.glass-panel').classList.add('scale-95');
+                    setTimeout(() => helpModal.classList.add('hidden'), 300);
+                }
+            };
+
+            document.getElementById('helpBtn').onclick = () => toggleHelp(true);
+            document.getElementById('closeHelpBtn').onclick = () => toggleHelp(false);
+            helpModal.onclick = (e) => { if(e.target === helpModal) toggleHelp(false); };
+
+            renderPalettes();
+        }
+
+        function setInstrument(id, activeBtn) {
+            State.currentInstrument = id;
+            const buttons = document.getElementById('instruments').children;
+            Array.from(buttons).forEach(btn => {
+                btn.className = `p-2 rounded-lg border flex justify-center items-center transition-all border-transparent hover:bg-black/5 dark:hover:bg-white/5 opacity-60 hover:opacity-100`;
+            });
+            activeBtn.className = `p-2 rounded-lg border flex justify-center items-center transition-all border-blue-500 bg-blue-500/20 text-blue-500`;
+            
+            // Play a small preview sound
+            if(State.isStarted) {
+                audio.startNote('preview', State.width/2, State.height/2);
+                setTimeout(() => audio.stopNote('preview'), 150);
+            }
+        }
+
+        function renderPalettes() {
+            const container = document.getElementById('palettes');
+            container.innerHTML = '';
+            
+            PALETTES.forEach(pal => {
+                const isUnlocked = State.unlockedPalettes.includes(pal.id);
+                const btn = document.createElement('button');
+                const isSelected = State.currentPaletteId === pal.id;
+                
+                btn.className = `w-full text-left p-2 rounded-lg flex items-center justify-between transition-all ${!isUnlocked ? 'opacity-30 cursor-not-allowed grayscale' : 'hover:bg-black/5 dark:hover:bg-white/5'} ${isSelected ? 'border border-blue-500 bg-blue-500/10' : 'border border-transparent'}`;
+                
+                if(isUnlocked) {
+                    btn.onclick = () => {
+                        State.currentPaletteId = pal.id;
+                        renderPalettes();
+                    };
+                }
+
+                // Color swatches
+                const colors = State.theme === 'dark' ? pal.darkColors : pal.colors;
+                const swatchHtml = colors.map(c => `<div class="w-3 h-3 rounded-full" style="background-color: ${c}"></div>`).join('');
+
+                btn.innerHTML = `
+                    <span class="text-xs font-medium">${pal.name}</span>
+                    <div class="flex -space-x-1">${swatchHtml}</div>
+                `;
+                
+                if (!isUnlocked) {
+                    btn.innerHTML = `
+                        <span class="text-xs font-medium flex items-center gap-1">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                            Locked
+                        </span>
+                        <span class="text-[10px]">${pal.reqXp} XP</span>
+                    `;
+                }
+                
+                container.appendChild(btn);
+            });
+        }
+
+        function gainXp(amount) {
+            State.xp += amount;
+            
+            // Check unlocks
+            PALETTES.forEach(pal => {
+                if (!State.unlockedPalettes.includes(pal.id) && State.xp >= pal.reqXp) {
+                    State.unlockedPalettes.push(pal.id);
+                    showToast(`Unlocked Palette: ${pal.name}!`, "New Colors Available");
+                    renderPalettes();
+                }
+            });
+
+            // Update UI Bar
+            const currentLevel = State.unlockedPalettes.length;
+            const nextPal = PALETTES.find(p => !State.unlockedPalettes.includes(p.id));
+            
+            document.getElementById('levelText').innerText = `Lvl ${currentLevel}`;
+            
+            if (nextPal) {
+                // Calculate progress between last unlocked and next
+                const prevPal = PALETTES[currentLevel - 1];
+                const xpNeeded = nextPal.reqXp - prevPal.reqXp;
+                const xpGainedInLevel = State.xp - prevPal.reqXp;
+                const percent = Math.min(100, Math.max(0, (xpGainedInLevel / xpNeeded) * 100));
+                document.getElementById('xpBar').style.width = `${percent}%`;
+            } else {
+                document.getElementById('xpBar').style.width = `100%`;
+            }
+        }
+
+        function showToast(message, title = "") {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'glass-panel p-3 text-sm flex flex-col toast';
+            toast.innerHTML = `
+                ${title ? `<span class="font-bold mb-1">${title}</span>` : ''}
+                <span>${message}</span>
+            `;
+            container.appendChild(toast);
+            
+            // Auto remove
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(100%)';
+                toast.style.transition = 'all 0.4s ease';
+                setTimeout(() => toast.remove(), 400);
+            }, 3000);
+        }
+
+        // --- Interaction Handling ---
+        const canvas = document.getElementById('artCanvas');
+        
+        function handleStart(e) {
+            if (!State.isStarted) {
+                State.isStarted = true;
+                audio.init();
+                document.getElementById('startOverlay').style.display = 'none';
+                visual.clear(true); // Initial clean slate
+            }
+
+            State.isDrawing = true;
+            const pos = getPos(e);
+            
+            audio.startNote('main', pos.x, pos.y);
+            visual.addPoint(pos.x, pos.y, true);
+        }
+
+        function handleMove(e) {
+            if (!State.isDrawing) return;
+            const pos = getPos(e);
+            
+            audio.updateNote('main', pos.x, pos.y);
+            visual.addPoint(pos.x, pos.y, false);
+            
+            gainXp(1); // Give XP for drawing
+        }
+
+        function handleEnd() {
+            if (!State.isDrawing) return;
+            State.isDrawing = false;
+            audio.stopNote('main');
+            visual.currentPath = null;
+        }
+
+        function getPos(e) {
+            // Handle both touch and mouse
+            const evt = e.touches ? e.touches[0] : e;
+            const rect = canvas.getBoundingClientRect();
+            return {
+                x: evt.clientX - rect.left,
+                y: evt.clientY - rect.top
+            };
+        }
+
+        // Events
+        canvas.addEventListener('mousedown', handleStart);
+        canvas.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleEnd);
+        
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handleStart(e); }, {passive: false});
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); handleMove(e); }, {passive: false});
+        window.addEventListener('touchend', handleEnd);
+        window.addEventListener('touchcancel', handleEnd);
+
+        // --- Animation Loop ---
+        function animate() {
+            let audioInt = 0;
+            if (State.isStarted) {
+                audioInt = audio.getAudioData();
+            }
+            visual.render(audioInt);
+            requestAnimationFrame(animate);
+        }
+
+        // Start
+        initUI();
+        visual.clear(true);
+        animate();
+
+        // --- Loader ---
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                const loader = document.getElementById('loader');
+                loader.style.opacity = '0';
+                setTimeout(() => loader.remove(), 700);
+            }, 800);
+        });
+
+    </script>
+</body>
+</html>
